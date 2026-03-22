@@ -19,12 +19,8 @@ from .ncbi_client import NCBIClient, TokenBucket
 async def app_lifespan(server: FastMCP):
     """Initialize the NCBI client and rate limiters on server startup."""
     api_key = os.environ.get("NCBI_API_KEY", "")
-    if not api_key:
-        raise RuntimeError(
-            "NCBI_API_KEY environment variable is required. "
-            "Get one at https://www.ncbi.nlm.nih.gov/account/settings/"
-        )
-    bucket = TokenBucket(rate=10.0, capacity=10)
+    rate = 10.0 if api_key else 3.0
+    bucket = TokenBucket(rate=rate, capacity=int(rate))
     crossref_bucket = TokenBucket(rate=1.0, capacity=1)
     ncbi = NCBIClient(api_key, bucket)
     yield {"ncbi": ncbi, "crossref_bucket": crossref_bucket}

@@ -32,13 +32,13 @@ def _make_client(args):
     api_key = getattr(args, "api_key", None) or os.environ.get("NCBI_API_KEY", "")
     if not api_key:
         print(
-            "Error: NCBI_API_KEY environment variable is required.\n"
-            "  Get one at https://www.ncbi.nlm.nih.gov/account/settings/\n"
-            "  Or pass --api-key <key>",
+            "Warning: NCBI_API_KEY not set — using lower rate limit (3 req/s).\n"
+            "  For 10 req/s, get a key at https://www.ncbi.nlm.nih.gov/account/settings/\n"
+            "  Then: export NCBI_API_KEY=<key>  or pass --api-key <key>",
             file=sys.stderr,
         )
-        sys.exit(1)
-    bucket = TokenBucket(rate=10.0, capacity=10)
+    rate = 10.0 if api_key else 3.0
+    bucket = TokenBucket(rate=rate, capacity=int(rate))
     return NCBIClient(api_key, bucket)
 
 

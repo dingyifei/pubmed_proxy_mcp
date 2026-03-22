@@ -17,19 +17,20 @@ MCP server and CLI for NCBI PubMed E-utilities with built-in rate limiting.
 
 If you are an LLM agent that has been pointed to this tool for literature research, follow these steps:
 
-**1. Check that the NCBI API key is configured:**
+**1. Check that the NCBI API key is configured (recommended but optional):**
 
 ```bash
 echo $NCBI_API_KEY
 ```
 
-If empty, the user must set it before any commands will work:
+If empty, commands will still work but at a lower rate limit (3 req/s instead of 10 req/s).
+To get the faster rate, set an API key:
 
 ```bash
 export NCBI_API_KEY="your-api-key"
 ```
 
-Or pass it per-command with `--api-key <key>`. Without this key, all commands will fail.
+Or pass it per-command with `--api-key <key>`.
 To obtain a key: create an account at https://www.ncbi.nlm.nih.gov/account/, then go to
 Settings > API Key Management > Create an API Key.
 
@@ -59,11 +60,11 @@ pip install -e .            # Core (MCP server + basic CLI)
 pip install -e ".[bib]"     # With bibliography management (bibtexparser)
 ```
 
-Requires Python 3.10+ and an NCBI API key (see Quick Start above).
+Requires Python 3.10+. An NCBI API key is recommended for higher rate limits (see Quick Start above).
 
 ## MCP Server
 
-Run as an MCP server (stdio transport). Requires `NCBI_API_KEY` environment variable:
+Run as an MCP server (stdio transport). Works without an API key (3 req/s) or with one (10 req/s):
 
 ```bash
 python -m pubmed_proxy_mcp
@@ -91,14 +92,14 @@ python -m pubmed_proxy_mcp
 
 ## CLI Reference
 
-All CLI commands require an NCBI API key. Verify it is set:
+An NCBI API key is optional but recommended. Without one, the rate limit is 3 req/s
+instead of 10 req/s. If not set, a warning is printed to stderr but commands still work.
 
 ```bash
-echo $NCBI_API_KEY    # Must not be empty
+echo $NCBI_API_KEY    # If empty, commands work at 3 req/s
 ```
 
-If not set, either export it or pass `--api-key <key>` to any command. The `--api-key`
-flag is a global option available on all subcommands.
+To use a key, either `export NCBI_API_KEY=<key>` or pass `--api-key <key>` to any command.
 
 ### `pubmed-proxy search` — Search PubMed
 
@@ -561,5 +562,6 @@ Add to your Claude Desktop config (`claude_desktop_config.json`):
 }
 ```
 
-The `NCBI_API_KEY` in the `env` block is required. Replace `"your-api-key"` with your
+The `NCBI_API_KEY` in the `env` block is optional but recommended for the higher 10 req/s
+rate limit. Without it the server works at 3 req/s. Replace `"your-api-key"` with your
 actual key from https://www.ncbi.nlm.nih.gov/account/settings/.

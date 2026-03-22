@@ -50,8 +50,15 @@ class NCBIClient:
     BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 
     def __init__(self, api_key, bucket):
-        self.api_key = api_key
+        self.api_key = api_key or ""
         self.bucket = bucket
+
+    def _base_params(self):
+        """Return base query params, including api_key only if set."""
+        params = {}
+        if self.api_key:
+            params["api_key"] = self.api_key
+        return params
 
     def _fetch(self, url):
         """Fetch URL with rate limiting."""
@@ -73,7 +80,7 @@ class NCBIClient:
                 "db": "pubmed",
                 "id": id_str,
                 "retmode": "json",
-                "api_key": self.api_key,
+                **self._base_params(),
             }
         )
         url = f"{self.BASE}/esummary.fcgi?{params}"
@@ -89,7 +96,7 @@ class NCBIClient:
                 "id": str(pmid),
                 "rettype": "abstract",
                 "retmode": "xml",
-                "api_key": self.api_key,
+                **self._base_params(),
             }
         )
         url = f"{self.BASE}/efetch.fcgi?{params}"
@@ -126,7 +133,7 @@ class NCBIClient:
                 "db": "pmc",
                 "id": str(pmid),
                 "retmode": "json",
-                "api_key": self.api_key,
+                **self._base_params(),
             }
         )
         url = f"{self.BASE}/elink.fcgi?{params}"
@@ -151,7 +158,7 @@ class NCBIClient:
                 "id": numeric,
                 "rettype": "full",
                 "retmode": "xml",
-                "api_key": self.api_key,
+                **self._base_params(),
             }
         )
         url = f"{self.BASE}/efetch.fcgi?{params}"
@@ -281,7 +288,7 @@ class NCBIClient:
                 "db": "pubmed",
                 "id": str(pmid),
                 "retmode": "xml",
-                "api_key": self.api_key,
+                **self._base_params(),
             }
         )
         url = f"{self.BASE}/efetch.fcgi?{params}"
@@ -401,7 +408,7 @@ class NCBIClient:
             "retmode": "json",
             "retstart": str(retstart),
             "retmax": str(retmax),
-            "api_key": self.api_key,
+            **self._base_params(),
         }
         if sort and sort != "relevance":
             params["sort"] = sort
@@ -429,7 +436,7 @@ class NCBIClient:
                 "db": "pubmed",
                 "term": f"{doi}[doi]",
                 "retmode": "json",
-                "api_key": self.api_key,
+                **self._base_params(),
             }
         )
         url = f"{self.BASE}/esearch.fcgi?{params}"
@@ -445,7 +452,7 @@ class NCBIClient:
                 "db": "pubmed",
                 "term": f"{clean}[Title]",
                 "retmode": "json",
-                "api_key": self.api_key,
+                **self._base_params(),
             }
         )
         url = f"{self.BASE}/esearch.fcgi?{params}"

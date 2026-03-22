@@ -28,8 +28,8 @@ pip install -e ".[dev]"       # Install dev dependencies (ruff, pytest)
 
 ## Environment Variables
 
-- `NCBI_API_KEY` — Required. Get one at https://www.ncbi.nlm.nih.gov/account/settings/
-  Can also be passed via `--api-key` flag on the CLI.
+- `NCBI_API_KEY` — Optional but recommended. Without it, rate limit is 3 req/s instead of 10 req/s.
+  Get one at https://www.ncbi.nlm.nih.gov/account/settings/. Can also be passed via `--api-key` on the CLI.
 
 ## CI
 
