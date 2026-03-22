@@ -1,0 +1,18 @@
+[project]
+name = "pubmed-proxy-mcp"
+version = "0.1.0"
+description = "MCP server + CLI for NCBI PubMed E-utilities with rate limiting"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.26.0",
+]
+
+[project.optional-dependencies]
+bib = ["bibtexparser>=2.0.0b7"]
+
+[project.scripts]
+pubmed-proxy = "pubmed_proxy_mcp.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
