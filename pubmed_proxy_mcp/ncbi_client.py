@@ -8,7 +8,6 @@ Extracted from ncbi_server.py for use as a library. Provides:
 """
 
 import json
-import os
 import re
 import threading
 import time
@@ -17,8 +16,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
-
 # ── Rate Limiter ─────────────────────────────────────────────────────────────
+
 
 class TokenBucket:
     """Token bucket rate limiter. Thread-safe."""
@@ -46,6 +45,7 @@ class TokenBucket:
 
 # ── NCBI Client ──────────────────────────────────────────────────────────────
 
+
 class NCBIClient:
     BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 
@@ -68,12 +68,14 @@ class NCBIClient:
     def esummary(self, pmids):
         """Fetch summary for one or more PMIDs. Returns dict keyed by PMID."""
         id_str = ",".join(str(p) for p in pmids)
-        params = urlencode({
-            "db": "pubmed",
-            "id": id_str,
-            "retmode": "json",
-            "api_key": self.api_key,
-        })
+        params = urlencode(
+            {
+                "db": "pubmed",
+                "id": id_str,
+                "retmode": "json",
+                "api_key": self.api_key,
+            }
+        )
         url = f"{self.BASE}/esummary.fcgi?{params}"
         data = json.loads(self._fetch(url))
         result = data.get("result", {})
@@ -81,13 +83,15 @@ class NCBIClient:
 
     def efetch_abstract(self, pmid):
         """Fetch abstract text for a single PMID."""
-        params = urlencode({
-            "db": "pubmed",
-            "id": str(pmid),
-            "rettype": "abstract",
-            "retmode": "xml",
-            "api_key": self.api_key,
-        })
+        params = urlencode(
+            {
+                "db": "pubmed",
+                "id": str(pmid),
+                "rettype": "abstract",
+                "retmode": "xml",
+                "api_key": self.api_key,
+            }
+        )
         url = f"{self.BASE}/efetch.fcgi?{params}"
         xml_text = self._fetch(url)
         return self._parse_abstract(xml_text)
@@ -116,13 +120,15 @@ class NCBIClient:
 
     def elink_pmid_to_pmc(self, pmid):
         """Convert PMID to PMCID via elink. Returns PMCID or None."""
-        params = urlencode({
-            "dbfrom": "pubmed",
-            "db": "pmc",
-            "id": str(pmid),
-            "retmode": "json",
-            "api_key": self.api_key,
-        })
+        params = urlencode(
+            {
+                "dbfrom": "pubmed",
+                "db": "pmc",
+                "id": str(pmid),
+                "retmode": "json",
+                "api_key": self.api_key,
+            }
+        )
         url = f"{self.BASE}/elink.fcgi?{params}"
         data = json.loads(self._fetch(url))
         try:
@@ -139,13 +145,15 @@ class NCBIClient:
     def efetch_fulltext(self, pmcid):
         """Fetch full-text XML from PMC."""
         numeric = pmcid.replace("PMC", "")
-        params = urlencode({
-            "db": "pmc",
-            "id": numeric,
-            "rettype": "full",
-            "retmode": "xml",
-            "api_key": self.api_key,
-        })
+        params = urlencode(
+            {
+                "db": "pmc",
+                "id": numeric,
+                "rettype": "full",
+                "retmode": "xml",
+                "api_key": self.api_key,
+            }
+        )
         url = f"{self.BASE}/efetch.fcgi?{params}"
         xml_text = self._fetch(url)
         return self._parse_fulltext(xml_text)
@@ -223,17 +231,19 @@ class NCBIClient:
                     doi = aid.get("value", "")
                     break
             abstract = self.efetch_abstract(pmid)
-            results.append({
-                "pmid": pmid_str,
-                "valid": True,
-                "title": info.get("title", ""),
-                "authors": authors,
-                "journal": info.get("fulljournalname", info.get("source", "")),
-                "year": info.get("pubdate", "")[:4],
-                "doi": doi,
-                "abstract": abstract,
-                "error": None,
-            })
+            results.append(
+                {
+                    "pmid": pmid_str,
+                    "valid": True,
+                    "title": info.get("title", ""),
+                    "authors": authors,
+                    "journal": info.get("fulljournalname", info.get("source", "")),
+                    "year": info.get("pubdate", "")[:4],
+                    "doi": doi,
+                    "abstract": abstract,
+                    "error": None,
+                }
+            )
         return results
 
     def get_fulltext(self, pmid):
@@ -266,12 +276,14 @@ class NCBIClient:
 
     def efetch_citation_xml(self, pmid):
         """Fetch PubMed XML for a single PMID (for BibTeX generation)."""
-        params = urlencode({
-            "db": "pubmed",
-            "id": str(pmid),
-            "retmode": "xml",
-            "api_key": self.api_key,
-        })
+        params = urlencode(
+            {
+                "db": "pubmed",
+                "id": str(pmid),
+                "retmode": "xml",
+                "api_key": self.api_key,
+            }
+        )
         url = f"{self.BASE}/efetch.fcgi?{params}"
         return self._fetch(url)
 
@@ -356,14 +368,86 @@ class NCBIClient:
 
         return "@article{" + citekey + ",\n" + ",\n".join(fields) + "\n}"
 
+    def esearch(
+        self,
+        query,
+        retstart=0,
+        retmax=20,
+        sort="relevance",
+        datetype="",
+        mindate="",
+        maxdate="",
+    ):
+        """Search PubMed with full query syntax.
+
+        Args:
+            query: PubMed query string (supports field tags, boolean operators)
+            retstart: Index of first result to return (pagination offset)
+            retmax: Maximum number of results (1-10000, default 20)
+            sort: Sort order — "relevance", "pub_date", "author", "journal"
+            datetype: Date field to filter — "pdat" (publication), "edat" (Entrez)
+            mindate: Start date (YYYY/MM/DD or YYYY)
+            maxdate: End date (YYYY/MM/DD or YYYY)
+
+        Returns:
+            dict with {count, retstart, retmax, pmids}
+        """
+        retmax = max(1, min(int(retmax), 10000))
+        retstart = max(0, int(retstart))
+
+        params = {
+            "db": "pubmed",
+            "term": query,
+            "retmode": "json",
+            "retstart": str(retstart),
+            "retmax": str(retmax),
+            "api_key": self.api_key,
+        }
+        if sort and sort != "relevance":
+            params["sort"] = sort
+        if datetype:
+            params["datetype"] = datetype
+        if mindate:
+            params["mindate"] = mindate
+        if maxdate:
+            params["maxdate"] = maxdate
+
+        url = f"{self.BASE}/esearch.fcgi?{urlencode(params)}"
+        data = json.loads(self._fetch(url))
+        result = data.get("esearchresult", {})
+        return {
+            "count": int(result.get("count", 0)),
+            "retstart": retstart,
+            "retmax": retmax,
+            "pmids": result.get("idlist", []),
+        }
+
     def esearch_doi_to_pmid(self, doi):
         """Search NCBI for a DOI and return the PMID, or None."""
-        params = urlencode({
-            "db": "pubmed",
-            "term": f"{doi}[doi]",
-            "retmode": "json",
-            "api_key": self.api_key,
-        })
+        params = urlencode(
+            {
+                "db": "pubmed",
+                "term": f"{doi}[doi]",
+                "retmode": "json",
+                "api_key": self.api_key,
+            }
+        )
+        url = f"{self.BASE}/esearch.fcgi?{params}"
+        data = json.loads(self._fetch(url))
+        id_list = data.get("esearchresult", {}).get("idlist", [])
+        return id_list[0] if id_list else None
+
+    def esearch_title_to_pmid(self, title):
+        """Search PubMed by title and return the first PMID, or None."""
+        clean = title[:120]
+        params = urlencode(
+            {
+                "db": "pubmed",
+                "term": f"{clean}[Title]",
+                "retmode": "json",
+                "api_key": self.api_key,
+            }
+        )
         url = f"{self.BASE}/esearch.fcgi?{params}"
         data = json.loads(self._fetch(url))
         id_list = data.get("esearchresult", {}).get("idlist", [])
@@ -374,9 +458,12 @@ class NCBIClient:
         crossref_bucket.acquire()
         encoded_doi = quote(doi, safe="")
         url = f"https://api.crossref.org/works/{encoded_doi}"
-        req = Request(url, headers={
-            "User-Agent": "iModulon-review/1.0 (mailto:curation@example.com)",
-        })
+        req = Request(
+            url,
+            headers={
+                "User-Agent": "iModulon-review/1.0 (mailto:curation@example.com)",
+            },
+        )
         try:
             with urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read().decode("utf-8"))

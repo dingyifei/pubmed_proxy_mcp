@@ -12,8 +12,10 @@ and bibliography (.bib) file management.
   All API calls go through this client. Also handles CrossRef fallback for DOI-only citations.
 - `pubmed_proxy_mcp/bib_manager.py` — BibTeX file manager using bibtexparser v2.
   Handles .bib file I/O, deduplication, search, and citekey lookup.
-- `pubmed_proxy_mcp/server.py` — MCP server (FastMCP). Exposes all functionality as MCP tools.
-- `pubmed_proxy_mcp/cli.py` — Standalone CLI (`pubmed-proxy` command). Subcommands: lookup, citation, doi2pmid, bib.
+- `pubmed_proxy_mcp/bib_correct.py` — BibTeX correction engine. Compares .bib entries against
+  authoritative NCBI/CrossRef metadata with smart field comparison (authors, pages, journals).
+- `pubmed_proxy_mcp/server.py` — MCP server (FastMCP). Exposes all functionality as 14 MCP tools.
+- `pubmed_proxy_mcp/cli.py` — Standalone CLI (`pubmed-proxy` command). Subcommands: lookup, citation, doi2pmid, correct, bib.
 - `pubmed_proxy_mcp/__main__.py` — Entry point for `python -m pubmed_proxy_mcp` (runs MCP server via stdio).
 
 ## Development
@@ -21,11 +23,17 @@ and bibliography (.bib) file management.
 ```bash
 pip install -e ".[bib]"       # Install with bib management support
 pip install -e .              # Install without bibtexparser (MCP + basic CLI only)
+pip install -e ".[dev]"       # Install dev dependencies (ruff, pytest)
 ```
 
 ## Environment Variables
 
 - `NCBI_API_KEY` — Required. Get one at https://www.ncbi.nlm.nih.gov/account/settings/
+  Can also be passed via `--api-key` flag on the CLI.
+
+## CI
+
+GitHub Actions workflow (`.github/workflows/ci.yml`) runs ruff lint/format and pytest on push/PR.
 
 ## Running
 

@@ -165,12 +165,81 @@ def search_doi_to_pmid(doi: str, ctx=None) -> str:
         return json.dumps({"doi": doi, "error": str(e)})
 
 
+@mcp.tool()
+def search_articles(
+    query: str,
+    max_results: str = "20",
+    page_start: str = "0",
+    sort: str = "relevance",
+    date_type: str = "",
+    min_date: str = "",
+    max_date: str = "",
+    include_summaries: str = "false",
+    ctx=None,
+) -> str:
+    """Search PubMed with full query syntax.
+
+    Supports field-specific filters (e.g. "Smith[Author] AND cancer[Title]"),
+    boolean operators (AND, OR, NOT), date ranges, pagination, and sorting.
+
+    Args:
+        query: PubMed search query (e.g. "CRISPR AND 2024[PDAT]")
+        max_results: Maximum results to return (default "20", max "10000")
+        page_start: Result offset for pagination (default "0")
+        sort: Sort order — "relevance", "pub_date", "author", "journal"
+        date_type: Date field to filter — "pdat" (publication), "edat" (Entrez)
+        min_date: Start date filter (YYYY/MM/DD or YYYY)
+        max_date: End date filter (YYYY/MM/DD or YYYY)
+        include_summaries: "true" to include title/authors/journal for each result
+    """
+    if not query.strip():
+        return json.dumps({"error": "No query provided"})
+
+    ncbi = ctx.request_context.lifespan_context["ncbi"]
+
+    try:
+        retmax = int(max_results)
+        retstart = int(page_start)
+    except ValueError:
+        return json.dumps({"error": "max_results and page_start must be integers"})
+
+    try:
+        result = ncbi.esearch(
+            query.strip(),
+            retstart=retstart,
+            retmax=retmax,
+            sort=sort,
+            datetype=date_type,
+            mindate=min_date,
+            maxdate=max_date,
+        )
+    except RuntimeError as e:
+        return json.dumps({"error": str(e)})
+
+    output = {
+        "count": result["count"],
+        "page_start": result["retstart"],
+        "max_results": result["retmax"],
+        "pmids": result["pmids"],
+    }
+
+    if include_summaries.lower() == "true" and result["pmids"]:
+        try:
+            summaries = ncbi.get_pmids_metadata(result["pmids"])
+            output["results"] = summaries
+        except RuntimeError as e:
+            output["summary_error"] = str(e)
+
+    return json.dumps(output, indent=2)
+
+
 # ── Bibliography Management Tools ────────────────────────────────────────────
 
 
 def _get_bib_manager(bib_dir: str):
     """Create a BibManager, importing bibtexparser lazily."""
     from .bib_manager import BibManager
+
     return BibManager(bib_dir)
 
 
@@ -216,12 +285,14 @@ def bib_add_citation(
 
         added = bib.add_entry(bib_file, bibtex)
         identifier = doi if doi else f"pmid_{pmid.strip()}"
-        return json.dumps({
-            "added": added,
-            "identifier": identifier,
-            "bib_file": bib_file,
-            "message": f"{'Added' if added else 'Already exists'}: {identifier}",
-        })
+        return json.dumps(
+            {
+                "added": added,
+                "identifier": identifier,
+                "bib_file": bib_file,
+                "message": f"{'Added' if added else 'Already exists'}: {identifier}",
+            }
+        )
     except RuntimeError as e:
         return json.dumps({"error": str(e)})
 
@@ -240,7 +311,8 @@ def bib_search(keyword: str, bib_dir: str = ".") -> str:
     bib = _get_bib_manager(bib_dir)
     results = bib.search_all(keyword)
     if not results:
-        return json.dumps({"count": 0, "results": [], "message": f"No entries matching '{keyword}'"})
+        msg = f"No entries matching '{keyword}'"
+        return json.dumps({"count": 0, "results": [], "message": msg})
 
     entries = []
     for bib_name, entry in results:
@@ -351,13 +423,15 @@ def bib_validate(
     missing = sorted(citekeys - existing_keys)
     unconverted = sorted(raw_pmids - {k.replace("pmid_", "") for k in existing_keys})
 
-    return json.dumps({
-        "valid": not missing and not unconverted,
-        "total_citekeys": len(citekeys),
-        "total_raw_pmids": len(raw_pmids),
-        "missing_citekeys": missing,
-        "unconverted_pmids": unconverted,
-    })
+    return json.dumps(
+        {
+            "valid": not missing and not unconverted,
+            "total_citekeys": len(citekeys),
+            "total_raw_pmids": len(raw_pmids),
+            "missing_citekeys": missing,
+            "unconverted_pmids": unconverted,
+        }
+    )
 
 
 @mcp.tool()
@@ -415,7 +489,12 @@ def bib_init(
         all_pmids |= pmids
 
     if not all_pmids:
-        return json.dumps({"message": "No PMIDs found in markdown files", "files_scanned": len(file_pmids)})
+        return json.dumps(
+            {
+                "message": "No PMIDs found in markdown files",
+                "files_scanned": len(file_pmids),
+            }
+        )
 
     # Fetch all unique PMIDs
     pmid_bibtex = {}
@@ -438,12 +517,14 @@ def bib_init(
         if added_any:
             created += 1
 
-    return json.dumps({
-        "unique_pmids": len(all_pmids),
-        "fetched": len(pmid_bibtex),
-        "files_with_pmids": len(file_pmids),
-        "bib_files_created": created,
-    })
+    return json.dumps(
+        {
+            "unique_pmids": len(all_pmids),
+            "fetched": len(pmid_bibtex),
+            "files_with_pmids": len(file_pmids),
+            "bib_files_created": created,
+        }
+    )
 
 
 @mcp.tool()
@@ -467,8 +548,50 @@ def bib_stats(bib_dir: str = ".") -> str:
         for entry in library.entries:
             unique_keys.add(entry.key)
 
-    return json.dumps({
-        "bib_files": len(bib_files),
-        "total_entries": total_entries,
-        "unique_citekeys": len(unique_keys),
-    })
+    return json.dumps(
+        {
+            "bib_files": len(bib_files),
+            "total_entries": total_entries,
+            "unique_citekeys": len(unique_keys),
+        }
+    )
+
+
+@mcp.tool()
+def bib_correct(input_file: str, output_file: str = "", ctx=None) -> str:
+    """Correct a BibTeX file using authoritative NCBI/CrossRef metadata.
+
+    For each entry, fetches correct metadata by DOI, PMID, or title search,
+    compares fields intelligently (author names, page numbers, journals),
+    and writes a corrected output file. Creates .bak backup if correcting
+    in-place.
+
+    Args:
+        input_file: Path to input .bib file
+        output_file: Path to output .bib file (default: in-place with .bak backup)
+    """
+    from .bib_correct import correct_bib_file
+
+    if not os.path.exists(input_file):
+        return json.dumps({"error": f"File not found: {input_file}"})
+
+    ncbi = ctx.request_context.lifespan_context["ncbi"]
+    crossref_bucket = ctx.request_context.lifespan_context["crossref_bucket"]
+
+    out = output_file if output_file else input_file
+    result = correct_bib_file(input_file, out, ncbi, crossref_bucket)
+
+    # Return summary without the full changes list (can be large)
+    return json.dumps(
+        {
+            "total": result["total"],
+            "ok": result["ok"],
+            "corrected": result["corrected"],
+            "failed": result["failed"],
+            "skipped": result["skipped"],
+            "total_field_corrections": result["total_field_corrections"],
+            "output_file": str(out),
+            "log": result["log"],
+        },
+        indent=2,
+    )

@@ -26,6 +26,7 @@ class BibManager:
     def load(self, bib_name):
         """Parse .bib file. Returns empty Library if missing."""
         import bibtexparser
+
         path = self._resolve_path(bib_name)
         if not os.path.exists(path):
             return bibtexparser.Library()
@@ -35,6 +36,7 @@ class BibManager:
     def save(self, bib_name, library):
         """Write .bib file."""
         import bibtexparser
+
         path = self._resolve_path(bib_name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
@@ -43,6 +45,7 @@ class BibManager:
     def add_entry(self, bib_name, bibtex_str):
         """Add a BibTeX entry to a .bib file. Skip duplicates. Returns True if added."""
         import bibtexparser
+
         library = self.load(bib_name)
         new_lib = bibtexparser.parse_string(bibtex_str)
         added = False

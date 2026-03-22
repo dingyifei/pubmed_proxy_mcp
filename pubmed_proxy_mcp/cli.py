@@ -56,12 +56,12 @@ def format_metadata(result):
 
     if not result.get("valid", False):
         lines.append(f"PMID: {pmid}")
-        lines.append(f"Valid: No")
+        lines.append("Valid: No")
         lines.append(f"Error: {result.get('error', 'Unknown error')}")
         return "\n".join(lines)
 
     lines.append(f"PMID: {pmid}")
-    lines.append(f"Valid: Yes")
+    lines.append("Valid: Yes")
     lines.append(f"Title: {result.get('title', 'N/A')}")
 
     authors = result.get("authors", [])
@@ -69,7 +69,7 @@ def format_metadata(result):
         if len(authors) <= 5:
             lines.append(f"Authors: {', '.join(authors)}")
         else:
-            lines.append(f"Authors: {', '.join(authors[:5])}, ... (+{len(authors)-5} more)")
+            lines.append(f"Authors: {', '.join(authors[:5])}, ... (+{len(authors) - 5} more)")
 
     journal = result.get("journal", "")
     year = result.get("year", "")
@@ -96,14 +96,14 @@ def format_fulltext(result):
 
     if not result.get("valid", False):
         lines.append(f"PMID: {pmid}")
-        lines.append(f"Valid: No")
+        lines.append("Valid: No")
         lines.append(f"Error: {result.get('error', 'Unknown error')}")
         return "\n".join(lines)
 
     error = result.get("error")
     if error:
         lines.append(f"PMID: {pmid}")
-        lines.append(f"Valid: Yes")
+        lines.append("Valid: Yes")
         lines.append(f"Error: {error}")
         return "\n".join(lines)
 
@@ -197,10 +197,106 @@ def cmd_doi2pmid(args):
             print(f"PMID: {pmid}")
         else:
             print(f"DOI: {args.doi}")
-            print(f"PMID: not found")
+            print("PMID: not found")
     except RuntimeError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
+
+
+def cmd_search(args):
+    """Search PubMed with full query syntax."""
+    client = _make_client(args)
+
+    retstart = args.page * args.max if args.page else 0
+
+    try:
+        result = client.esearch(
+            args.query,
+            retstart=retstart,
+            retmax=args.max,
+            sort=args.sort,
+            datetype=args.date_type,
+            mindate=args.min_date,
+            maxdate=args.max_date,
+        )
+    except RuntimeError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    count = result["count"]
+    pmids = result["pmids"]
+    start = result["retstart"]
+    end = start + len(pmids)
+
+    if count == 0:
+        print("No results found.")
+        return
+
+    print(f"Found {count} results (showing {start + 1}-{end}):\n")
+
+    if args.summaries and pmids:
+        try:
+            summaries = client.get_pmids_metadata(pmids)
+            for i, s in enumerate(summaries):
+                print(f"  PMID: {s.get('pmid', '?')}")
+                print(f"  Title: {s.get('title', 'N/A')}")
+                authors = s.get("authors", [])
+                if authors:
+                    if len(authors) <= 3:
+                        print(f"  Authors: {'; '.join(authors)}")
+                    else:
+                        print(f"  Authors: {'; '.join(authors[:3])} (+{len(authors) - 3} more)")
+                journal = s.get("journal", "")
+                year = s.get("year", "")
+                if journal:
+                    jline = f"  Journal: {journal}"
+                    if year:
+                        jline += f" ({year})"
+                    print(jline)
+                if i < len(summaries) - 1:
+                    print()
+        except RuntimeError as e:
+            print(f"Error fetching summaries: {e}", file=sys.stderr)
+            for pmid in pmids:
+                print(f"  {pmid}")
+    else:
+        for pmid in pmids:
+            print(f"  {pmid}")
+
+
+def cmd_correct(args):
+    """Correct a .bib file using authoritative NCBI/CrossRef metadata."""
+    from .bib_correct import correct_bib_file
+
+    client = _make_client(args)
+    crossref_bucket = _make_crossref_bucket()
+
+    input_path = args.input
+    if not os.path.exists(input_path):
+        print(f"Error: file not found: {input_path}", file=sys.stderr)
+        sys.exit(1)
+
+    output_path = args.output if args.output else input_path
+
+    print(f"Correcting {input_path}...", file=sys.stderr)
+    result = correct_bib_file(input_path, output_path, client, crossref_bucket)
+
+    # Print log
+    for line in result["log"]:
+        print(line)
+
+    # Summary
+    print(f"\nSummary: {result['total']} entries processed")
+    print(f"  Verified OK:  {result['ok']}")
+    print(f"  Corrected:    {result['corrected']}")
+    print(f"  Failed:       {result['failed']}")
+    print(f"  Skipped:      {result['skipped']}")
+    if result["entries_corrected"]:
+        print(
+            f"\nTotal corrections: {result['total_field_corrections']} "
+            f"across {result['entries_corrected']} entries"
+        )
+    print(f"Output: {output_path}")
 
 
 def cmd_bib(args):
@@ -302,6 +398,7 @@ def cmd_bib(args):
 
     elif args.bib_command == "show":
         import bibtexparser
+
         bib = BibManager(bib_dir)
         result = bib.get_entry(args.citekey)
         if result is None:
@@ -345,7 +442,7 @@ def cmd_bib(args):
             for k in sorted(missing):
                 print(f"  @{k}")
         if unconverted:
-            print(f"UNCONVERTED PMIDs (still using PMID:XXXXX format):")
+            print("UNCONVERTED PMIDs (still using PMID:XXXXX format):")
             for p in sorted(unconverted):
                 print(f"  PMID:{p}")
         sys.exit(1)
@@ -475,7 +572,7 @@ def cmd_bib(args):
             for entry in library.entries:
                 unique_keys.add(entry.key)
 
-        print(f"Citation Database Statistics:")
+        print("Citation Database Statistics:")
         print(f"  .bib files:       {len(bib_files)}")
         print(f"  Total entries:    {total_entries}")
         print(f"  Unique citekeys:  {len(unique_keys)}")
@@ -494,7 +591,8 @@ def main():
         description="PubMed proxy — lookup articles, fetch BibTeX, manage .bib files",
     )
     parser.add_argument(
-        "--api-key", default=None,
+        "--api-key",
+        default=None,
         help="NCBI API key (default: NCBI_API_KEY env var)",
     )
 
@@ -504,13 +602,15 @@ def main():
     p_lookup = subparsers.add_parser("lookup", help="Look up PMID metadata")
     p_lookup.add_argument("pmids", nargs="+", help="One or more PubMed IDs")
     p_lookup.add_argument(
-        "--full-text", action="store_true",
+        "--full-text",
+        action="store_true",
         help="Fetch full article text (PMC only, first PMID)",
     )
 
     # citation
     p_citation = subparsers.add_parser(
-        "citation", help="Fetch BibTeX citation(s) to stdout",
+        "citation",
+        help="Fetch BibTeX citation(s) to stdout",
     )
     p_citation.add_argument("pmids", nargs="*", help="PubMed ID(s)")
     p_citation.add_argument("--doi", help="Fetch BibTeX by DOI instead")
@@ -522,7 +622,8 @@ def main():
     # bib
     p_bib = subparsers.add_parser("bib", help="Manage .bib files")
     p_bib.add_argument(
-        "--dir", default=".",
+        "--dir",
+        default=".",
         help="Directory containing .bib files (default: current directory)",
     )
     bib_sub = p_bib.add_subparsers(dest="bib_command", help="Bib subcommand")
@@ -553,19 +654,63 @@ def main():
     # bib validate-all
     p_bib_validate_all = bib_sub.add_parser("validate-all", help="Validate all evidence files")
     p_bib_validate_all.add_argument(
-        "--scan-dir", default=".",
+        "--scan-dir",
+        default=".",
         help="Directory with markdown files to scan (default: current directory)",
     )
 
     # bib init
     p_bib_init = bib_sub.add_parser("init", help="Scan markdown for PMIDs and create .bib files")
     p_bib_init.add_argument(
-        "--scan-dir", default=".",
+        "--scan-dir",
+        default=".",
         help="Directory with markdown files to scan (default: current directory)",
     )
 
     # bib stats
     bib_sub.add_parser("stats", help="Citation database statistics")
+
+    # search
+    p_search = subparsers.add_parser("search", help="Search PubMed articles")
+    p_search.add_argument("query", help="PubMed search query")
+    p_search.add_argument(
+        "--max",
+        type=int,
+        default=20,
+        help="Max results (default: 20)",
+    )
+    p_search.add_argument(
+        "--page",
+        type=int,
+        default=0,
+        help="Page number, 0-indexed (default: 0)",
+    )
+    p_search.add_argument(
+        "--sort",
+        default="relevance",
+        choices=["relevance", "pub_date", "author", "journal"],
+        help="Sort order (default: relevance)",
+    )
+    p_search.add_argument("--date-type", default="", help="Date field: pdat or edat")
+    p_search.add_argument("--min-date", default="", help="Start date (YYYY/MM/DD or YYYY)")
+    p_search.add_argument("--max-date", default="", help="End date (YYYY/MM/DD or YYYY)")
+    p_search.add_argument(
+        "--summaries",
+        action="store_true",
+        help="Include title/authors/journal for each result",
+    )
+
+    # correct
+    p_correct = subparsers.add_parser(
+        "correct",
+        help="Correct a .bib file using NCBI/CrossRef metadata",
+    )
+    p_correct.add_argument("-i", "--input", required=True, help="Input .bib file")
+    p_correct.add_argument(
+        "-o",
+        "--output",
+        help="Output .bib file (default: in-place with .bak backup)",
+    )
 
     args = parser.parse_args()
 
@@ -579,6 +724,10 @@ def main():
         cmd_citation(args)
     elif args.command == "doi2pmid":
         cmd_doi2pmid(args)
+    elif args.command == "search":
+        cmd_search(args)
+    elif args.command == "correct":
+        cmd_correct(args)
     elif args.command == "bib":
         if not args.bib_command:
             p_bib.print_help()
