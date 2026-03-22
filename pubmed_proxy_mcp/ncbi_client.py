@@ -526,3 +526,38 @@ class NCBIClient:
         fields.append(f"  doi = {{{doi}}}")
 
         return "@article{" + citekey + ",\n" + ",\n".join(fields) + "\n}"
+
+
+# ── Proxied Client ───────────────────────────────────────────────────────────
+
+
+class ProxiedNCBIClient(NCBIClient):
+    """NCBIClient that routes fetches through a rate-limiting proxy server."""
+
+    def __init__(self, api_key, server_url):
+        # No local rate limiting — the proxy server handles it
+        super().__init__(api_key, TokenBucket(rate=1000, capacity=1000))
+        self.server_url = server_url.rstrip("/")
+
+    def _fetch(self, url):
+        """Fetch via the proxy server instead of directly from NCBI."""
+        encoded = quote(url, safe="")
+        proxy_url = f"{self.server_url}/fetch?url={encoded}"
+        req = Request(proxy_url, headers={"User-Agent": "pubmed-proxy-cli/1.0"})
+        try:
+            with urlopen(req, timeout=60) as resp:
+                return resp.read().decode("utf-8")
+        except HTTPError as e:
+            body = e.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"Proxy error {e.code}: {body}")
+        except URLError as e:
+            raise RuntimeError(f"Cannot connect to proxy at {self.server_url}: {e.reason}")
+
+
+def check_proxy_running(url="http://127.0.0.1:8765"):
+    """Check if the proxy server is running. Returns True/False."""
+    try:
+        with urlopen(f"{url}/health", timeout=2) as resp:
+            return resp.status == 200
+    except Exception:
+        return False

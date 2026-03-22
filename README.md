@@ -101,6 +101,47 @@ echo $NCBI_API_KEY    # If empty, commands work at 3 req/s
 
 To use a key, either `export NCBI_API_KEY=<key>` or pass `--api-key <key>` to any command.
 
+### `pubmed-proxy server` — Shared Rate-Limiting Proxy
+
+**Note:** The proxy server is only needed when running multiple CLI commands in parallel
+(e.g. from multiple subagents). For single-command usage, the CLI works fine on its own
+with its built-in rate limiter — no server required.
+
+When running parallel commands, each process has its own rate limiter. To share a single
+rate limiter across all processes, start the proxy server first:
+
+```bash
+# Terminal 1: start the shared proxy server
+pubmed-proxy server                    # default port 8765
+pubmed-proxy server --port 9000        # custom port
+```
+
+Then point CLI commands at it with `--server`:
+
+```bash
+# Terminal 2+: commands share the proxy's rate limiter
+pubmed-proxy --server http://localhost:8765 search "CRISPR" --max 10
+pubmed-proxy --server http://localhost:8765 lookup 23381990
+```
+
+The MCP server also auto-detects the proxy: if `pubmed-proxy server` is running on
+port 8765 when the MCP server starts, it will use the shared rate limiter automatically.
+Set `PUBMED_PROXY_URL` to override the proxy URL for the MCP server.
+
+**Arguments:**
+
+| Argument | Required | Description |
+|----------|----------|-------------|
+| `--port PORT` | No | Server port (default: 8765) |
+
+**Global `--server` flag:**
+
+| Argument | Required | Description |
+|----------|----------|-------------|
+| `--server URL` | No | Proxy server URL (e.g. `http://localhost:8765`). When set, all NCBI requests go through the proxy for shared rate limiting |
+
+---
+
 ### `pubmed-proxy search` — Search PubMed
 
 Search PubMed using full NCBI query syntax. Supports field-specific tags, boolean

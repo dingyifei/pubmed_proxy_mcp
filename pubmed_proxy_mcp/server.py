@@ -12,17 +12,23 @@ from contextlib import asynccontextmanager
 
 from mcp.server.fastmcp import FastMCP
 
-from .ncbi_client import NCBIClient, TokenBucket
+from .ncbi_client import NCBIClient, ProxiedNCBIClient, TokenBucket, check_proxy_running
 
 
 @asynccontextmanager
 async def app_lifespan(server: FastMCP):
     """Initialize the NCBI client and rate limiters on server startup."""
     api_key = os.environ.get("NCBI_API_KEY", "")
-    rate = 10.0 if api_key else 3.0
-    bucket = TokenBucket(rate=rate, capacity=int(rate))
+    proxy_url = os.environ.get("PUBMED_PROXY_URL", "http://127.0.0.1:8765")
     crossref_bucket = TokenBucket(rate=1.0, capacity=1)
-    ncbi = NCBIClient(api_key, bucket)
+
+    if check_proxy_running(proxy_url):
+        ncbi = ProxiedNCBIClient(api_key, proxy_url)
+    else:
+        rate = 10.0 if api_key else 3.0
+        bucket = TokenBucket(rate=rate, capacity=int(rate))
+        ncbi = NCBIClient(api_key, bucket)
+
     yield {"ncbi": ncbi, "crossref_bucket": crossref_bucket}
 
 

@@ -24,12 +24,17 @@ import os
 import re
 import sys
 
-from .ncbi_client import NCBIClient, TokenBucket
+from .ncbi_client import NCBIClient, ProxiedNCBIClient, TokenBucket
 
 
 def _make_client(args):
     """Create NCBIClient from args or environment."""
     api_key = getattr(args, "api_key", None) or os.environ.get("NCBI_API_KEY", "")
+    server_url = getattr(args, "server", None)
+
+    if server_url:
+        return ProxiedNCBIClient(api_key, server_url)
+
     if not api_key:
         print(
             "Warning: NCBI_API_KEY not set — using lower rate limit (3 req/s).\n"
@@ -262,6 +267,14 @@ def cmd_search(args):
     else:
         for pmid in pmids:
             print(f"  {pmid}")
+
+
+def cmd_server(args):
+    """Start the rate-limiting proxy server."""
+    from .proxy_server import run_server
+
+    api_key = getattr(args, "api_key", None) or os.environ.get("NCBI_API_KEY", "")
+    run_server(port=args.port, api_key=api_key)
 
 
 def cmd_correct(args):
@@ -595,6 +608,11 @@ def main():
         default=None,
         help="NCBI API key (default: NCBI_API_KEY env var)",
     )
+    parser.add_argument(
+        "--server",
+        default=None,
+        help="Proxy server URL for shared rate limiting (e.g. http://localhost:8765)",
+    )
 
     subparsers = parser.add_subparsers(dest="command", help="Subcommand")
 
@@ -712,13 +730,27 @@ def main():
         help="Output .bib file (default: in-place with .bak backup)",
     )
 
+    # server
+    p_server = subparsers.add_parser(
+        "server",
+        help="Start rate-limiting proxy server for shared rate limiting",
+    )
+    p_server.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="Server port (default: 8765)",
+    )
+
     args = parser.parse_args()
 
     if not args.command:
         parser.print_help()
         sys.exit(1)
 
-    if args.command == "lookup":
+    if args.command == "server":
+        cmd_server(args)
+    elif args.command == "lookup":
         cmd_lookup(args)
     elif args.command == "citation":
         cmd_citation(args)
